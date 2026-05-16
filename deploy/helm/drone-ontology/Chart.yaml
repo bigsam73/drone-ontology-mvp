@@ -1,0 +1,22 @@
+apiVersion: v2
+name: drone-ontology
+description: A Helm chart for the Drone Ontology SaaS MVP — FastAPI backend + Next.js frontend + Neo4j/Postgres/Redis/Kafka
+type: application
+
+# Chart version — increment on chart changes
+version: 0.1.0
+
+# Application version — matches the release tag
+appVersion: "0.1.0"
+
+keywords:
+  - drone
+  - ontology
+  - saas
+  - fastapi
+  - nextjs
+  - neo4j
+
+home: https://github.com/your-org/drone-ontology-mvp
+sources:
+  - https://github.com/your-org/drone-ontology-mvp

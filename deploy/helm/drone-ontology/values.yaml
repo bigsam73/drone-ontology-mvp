@@ -1,0 +1,192 @@
+# ──────────────────────────────────────────────────────────────────────
+# Drone Ontology SaaS — Helm Values
+# ──────────────────────────────────────────────────────────────────────
+
+# Global settings (shared across sub-charts / templates)
+global:
+  environment: production
+  imagePullSecrets: []
+  # -- Registry for all images (override individual image.repository with full path if needed)
+  imageRegistry: ""
+
+# ── Image Configuration ─────────────────────────────────────────────
+imagePullPolicy: IfNotPresent
+
+backend:
+  image:
+    repository: ghcr.io/your-org/drone-ontology-api
+    tag: "0.1.0"
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  containerPort: 8000
+  # Health probes
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 2
+  # Resource limits & requests
+  resources:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "512Mi"
+  # Horizontal Pod Autoscaler
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+  # Pod anti-affinity
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/component
+                  operator: In
+                  values:
+                    - backend
+            topologyKey: kubernetes.io/hostname
+  env:
+    - name: LOG_LEVEL
+      value: "INFO"
+    - name: APP_NAME
+      value: "Drone Ontology API"
+    - name: CORS_ORIGINS
+      value: "*"
+    - name: NEO4J_URI
+      value: "bolt://drone-ontology-neo4j:7687"
+    - name: NEO4J_USER
+      value: "neo4j"
+    - name: REDIS_URL
+      value: "redis://drone-ontology-redis:6379/0"
+    - name: KAFKA_BOOTSTRAP_SERVERS
+      value: "drone-ontology-kafka:9092"
+    - name: POSTGRES_DSN
+      value: "postgresql+asyncpg://drone:drone123@drone-ontology-postgres:5432/drone_ontology"
+
+frontend:
+  image:
+    repository: ghcr.io/your-org/drone-ontology-dashboard
+    tag: "0.1.0"
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  containerPort: 3000
+  livenessProbe:
+    httpGet:
+      path: /
+      port: 3000
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readinessProbe:
+    httpGet:
+      path: /
+      port: 3000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 2
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "128Mi"
+    limits:
+      cpu: "500m"
+      memory: "256Mi"
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/component
+                  operator: In
+                  values:
+                    - frontend
+            topologyKey: kubernetes.io/hostname
+  env:
+    - name: NEXT_PUBLIC_API_URL
+      value: "/api"
+    - name: NODE_ENV
+      value: "production"
+
+# ── Ingress ─────────────────────────────────────────────────────────
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/use-forwarded-headers: "true"
+  hosts:
+    - host: drone-ontology.example.com
+      paths:
+        - path: /api(/|$)(.*)
+          pathType: ImplementationSpecific
+          backend:
+            service: backend
+            port: 8000
+        - path: /(.*)
+          pathType: ImplementationSpecific
+          backend:
+            service: frontend
+            port: 3000
+  tls:
+    - hosts:
+        - drone-ontology.example.com
+      secretName: drone-ontology-tls
+
+# ── Service Configuration ───────────────────────────────────────────
+service:
+  backend:
+    type: ClusterIP
+    port: 8000
+    targetPort: 8000
+  frontend:
+    type: ClusterIP
+    port: 3000
+    targetPort: 3000
+
+# ── Secrets (placeholders — override via CI/CD or SealedSecrets) ────
+secrets:
+  neo4jPassword: "droneontology123"
+  jwtSecret: "change-me-in-production-please-min-32-chars!!"
+  jwtAlgorithm: "HS256"
+  jwtExpireMinutes: 1440
+  postgresPassword: "drone123"

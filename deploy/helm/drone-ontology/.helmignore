@@ -1,0 +1,11 @@
+# Patterns to ignore when packaging the chart
+.git
+.gitignore
+*.md
+*.log
+*.tmp
+*.swp
+.DS_Store
+.idea
+.vscode
+ci/
